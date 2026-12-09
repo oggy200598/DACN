@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: riskmind
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_MIGRATE_ON_START
+        value: "true"
+      - key: MAIL_WORKER_ENABLED
+        value: "false"
+      - key: LOYALTY_WORKER_ENABLED
+        value: "false"
+      - key: REDIS_URL
+        value: ""

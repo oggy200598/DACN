@@ -1,0 +1,717 @@
+generator client {
+  provider        = "prisma-client"
+  output          = "../generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model addresses {
+  version        Int      @default(1)
+  id             BigInt   @id @default(autoincrement())
+  user_id        String   @db.Uuid
+  receiver_name  String   @db.VarChar(255)
+  phone          String   @db.VarChar(20)
+  province       String   @db.VarChar(100)
+  district       String   @db.VarChar(100)
+  ward           String   @db.VarChar(100)
+  address_detail String @db.Text
+  is_default     Boolean  @default(false)
+  created_at     DateTime @default(now()) @db.Timestamptz(3)
+  users          users    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  orders         orders[]
+
+  @@index([user_id], map: "idx_addresses_user_id")
+}
+
+model system_settings {
+  id                      Int      @id
+  store_name              String   @db.VarChar(150)
+  support_email           String   @db.VarChar(255)
+  support_phone           String   @db.VarChar(20)
+  store_address           String   @db.VarChar(500)
+  shipping_fee            Decimal  @db.Decimal(15, 2)
+  free_shipping_threshold Decimal  @db.Decimal(15, 2)
+  version                 Int      @default(1)
+  updated_at              DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model audit_logs {
+  id          BigInt   @id @default(autoincrement())
+  user_id     String?  @db.Uuid
+  action      String   @db.VarChar(100)
+  entity_type String   @db.VarChar(100)
+  entity_id   BigInt?
+  old_data    String? @db.Text
+  new_data    String? @db.Text
+  created_at  DateTime @default(now()) @db.Timestamptz(3)
+  users       users?   @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([entity_type, entity_id], map: "idx_audit_logs_entity")
+  @@index([user_id], map: "idx_audit_logs_user_id")
+}
+
+model buyer_features {
+  id                  BigInt   @id @default(autoincrement())
+  buyer_id            String   @db.Uuid
+  feature_date        DateTime @db.Date
+  cancel_rate         Decimal  @default(0) @db.Decimal(8, 5)
+  return_rate         Decimal  @default(0) @db.Decimal(8, 5)
+  failure_rate        Decimal  @default(0) @db.Decimal(8, 5)
+  non_receive_rate    Decimal  @default(0) @db.Decimal(8, 5)
+  total_order_value   Decimal  @default(0) @db.Decimal(15, 2)
+  average_order_value Decimal  @default(0) @db.Decimal(15, 2)
+  orders_last_7_days  Int      @default(0)
+  orders_last_30_days Int      @default(0)
+  avg_order_interval  Decimal  @default(0) @db.Decimal(10, 2)
+  created_at          DateTime @default(now()) @db.Timestamptz(3)
+  users               users    @relation(fields: [buyer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([buyer_id, feature_date])
+  @@index([buyer_id, feature_date(sort: Desc)], map: "idx_buyer_features_buyer_date")
+}
+
+model buyer_profiles {
+  id                  BigInt    @id @default(autoincrement())
+  buyer_id            String    @unique @db.Uuid
+  total_orders        Int       @default(0)
+  completed_orders    Int       @default(0)
+  cancelled_orders    Int       @default(0)
+  returned_orders     Int       @default(0)
+  failed_orders       Int       @default(0)
+  non_received_orders Int       @default(0)
+  total_spent         Decimal   @default(0) @db.Decimal(15, 2)
+  average_order_value Decimal   @default(0) @db.Decimal(15, 2)
+  first_order_at      DateTime? @db.Timestamptz(3)
+  last_order_at       DateTime? @db.Timestamptz(3)
+  updated_at          DateTime  @default(now()) @db.Timestamptz(3)
+  users               users     @relation(fields: [buyer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model cart_items {
+  id               BigInt            @id @default(autoincrement())
+  cart_id          BigInt
+  product_id       BigInt
+  variant_id       BigInt?
+  quantity         Int               @default(1)
+  price            Decimal           @db.Decimal(15, 2)
+  carts            carts             @relation(fields: [cart_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  products         products          @relation(fields: [product_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  product_variants product_variants? @relation(fields: [variant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([cart_id, product_id, variant_id], map: "uq_cart_variant")
+  @@index([cart_id], map: "idx_cart_items_cart_id")
+  @@index([product_id], map: "idx_cart_items_product_id")
+}
+
+model carts {
+  id         BigInt       @id @default(autoincrement())
+  user_id    String       @unique(map: "uq_carts_user_id") @db.Uuid
+  created_at DateTime     @default(now()) @db.Timestamptz(3)
+  updated_at DateTime     @default(now()) @db.Timestamptz(3)
+  cart_items cart_items[]
+  users      users        @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model categories {
+  id                BigInt              @id @default(autoincrement())
+  parent_id         BigInt?
+  name              String              @db.VarChar(255)
+  description       String? @db.Text
+  status            String @db.VarChar(40)     @default("ACTIVE")
+  categories        categories?         @relation("categoriesTocategories", fields: [parent_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  other_categories  categories[]        @relation("categoriesTocategories")
+  coupon_categories coupon_categories[]
+  products          products[]
+
+  @@index([parent_id], map: "idx_categories_parent_id")
+}
+
+model coupon_categories {
+  coupon_id   BigInt
+  category_id BigInt
+  categories  categories @relation(fields: [category_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  coupons     coupons    @relation(fields: [coupon_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([coupon_id, category_id])
+  @@index([category_id], map: "idx_coupon_categories_category")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model coupons {
+  id                BigInt               @id @default(autoincrement())
+  code              String               @unique @db.VarChar(50)
+  name              String               @db.VarChar(255)
+  discount_type     String @db.VarChar(40)
+  discount_value    Decimal              @default(0) @db.Decimal(15, 2)
+  min_order_value   Decimal              @default(0) @db.Decimal(15, 2)
+  max_discount      Decimal?             @db.Decimal(15, 2)
+  usage_limit       Int?
+  used_count        Int                  @default(0)
+  start_at          DateTime             @db.Timestamptz(3)
+  end_at            DateTime             @db.Timestamptz(3)
+  status            String @db.VarChar(40)        @default("ACTIVE")
+  created_at        DateTime             @default(now()) @db.Timestamptz(3)
+  updated_at        DateTime             @default(now()) @db.Timestamptz(3)
+  coupon_categories coupon_categories[]
+  loyalty_owner_id  String? @db.Uuid
+
+  @@index([status, start_at, end_at], map: "idx_coupons_status_time")
+}
+
+model ml_models {
+  id               BigInt             @id @default(autoincrement())
+  model_name       String             @db.VarChar(100)
+  algorithm        String             @db.VarChar(100)
+  version          String             @db.VarChar(50)
+  accuracy         Decimal?           @db.Decimal(8, 5)
+  precision_score  Decimal?           @db.Decimal(8, 5)
+  recall_score     Decimal?           @db.Decimal(8, 5)
+  f1_score         Decimal?           @db.Decimal(8, 5)
+  roc_auc          Decimal?           @db.Decimal(8, 5)
+  model_path       String? @db.Text
+  is_active        Boolean            @default(false)
+  created_at       DateTime           @default(now()) @db.Timestamptz(3)
+  ml_training_runs ml_training_runs[]
+  risk_predictions risk_predictions[]
+
+  @@unique([model_name, version])
+}
+
+model ml_training_runs {
+  id                BigInt              @id @default(autoincrement())
+  model_id          BigInt
+  dataset_version   String?             @db.VarChar(100)
+  feature_date_from DateTime?           @db.Date
+  feature_date_to   DateTime?           @db.Date
+  training_samples  Int?
+  testing_samples   Int?
+  started_at        DateTime?           @db.Timestamptz(3)
+  completed_at      DateTime?           @db.Timestamptz(3)
+  status            String @db.VarChar(40) @default("RUNNING")
+  ml_models         ml_models           @relation(fields: [model_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([model_id], map: "idx_ml_training_runs_model_id")
+}
+
+model notifications {
+  id             BigInt            @id @default(autoincrement())
+  user_id        String            @db.Uuid
+  title          String            @db.VarChar(255)
+  message        String @db.Text
+  type           String @db.VarChar(40)
+  reference_type String?           @db.VarChar(50)
+  reference_id   BigInt?
+  is_read        Boolean           @default(false)
+  created_at     DateTime          @default(now()) @db.Timestamptz(3)
+  users          users             @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([reference_type, reference_id], map: "idx_notifications_reference")
+  @@index([user_id, created_at(sort: Desc)], map: "idx_notifications_user_unread")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model order_items {
+  id               BigInt            @id @default(autoincrement())
+  order_id         BigInt
+  product_id       BigInt
+  variant_id       BigInt?
+  product_name     String            @db.VarChar(255)
+  quantity         Int
+  unit_price       Decimal           @db.Decimal(15, 2)
+  subtotal         Decimal           @db.Decimal(15, 2)
+  orders           orders            @relation(fields: [order_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  products         products          @relation(fields: [product_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  product_variants product_variants? @relation(fields: [variant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([order_id], map: "idx_order_items_order_id")
+  @@index([product_id], map: "idx_order_items_product_id")
+}
+
+model order_status_history {
+  id         BigInt        @id @default(autoincrement())
+  order_id   BigInt
+  old_status String? @db.VarChar(40)
+  new_status String @db.VarChar(40)
+  changed_by String?       @db.Uuid
+  created_at DateTime      @default(now()) @db.Timestamptz(3)
+  users      users?        @relation(fields: [changed_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  orders     orders        @relation(fields: [order_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([order_id], map: "idx_order_status_history_order_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model orders {
+  id                      BigInt                 @id @default(autoincrement())
+  order_code              String                 @unique @db.VarChar(50)
+  buyer_id                String                 @db.Uuid
+  shop_id                 BigInt
+  shipping_address_id     BigInt?
+  shipping_receiver_name  String                 @db.VarChar(255)
+  shipping_phone          String                 @db.VarChar(20)
+  shipping_province       String                 @db.VarChar(100)
+  shipping_district       String                 @db.VarChar(100)
+  shipping_ward           String                 @db.VarChar(100)
+  shipping_address_detail String @db.Text
+  note                    String? @db.Text
+  inventory_reserved      Boolean                @default(false)
+  subtotal                Decimal                @db.Decimal(15, 2)
+  shipping_fee            Decimal                @default(0) @db.Decimal(15, 2)
+  discount_amount         Decimal                @default(0) @db.Decimal(15, 2)
+  total_amount            Decimal                @db.Decimal(15, 2)
+  status                  String @db.VarChar(40)           @default("PENDING")
+  payment_status          String @db.VarChar(40)         @default("UNPAID")
+  created_at              DateTime               @default(now()) @db.Timestamptz(3)
+  updated_at              DateTime               @default(now()) @db.Timestamptz(3)
+  order_items             order_items[]
+  order_status_history    order_status_history[]
+  users                   users                  @relation(fields: [buyer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  addresses               addresses?             @relation(fields: [shipping_address_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  shops                   shops                  @relation(fields: [shop_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  payments                payments[]
+  payment_attempts        payment_attempts[]
+  returns                 returns[]
+  reviews                 reviews[]
+  risk_predictions        risk_predictions[]
+  shipments               shipments[]
+
+  @@index([buyer_id, created_at(sort: Desc)], map: "idx_orders_buyer_created")
+  @@index([buyer_id], map: "idx_orders_buyer_id")
+  @@index([shop_id], map: "idx_orders_shop_id")
+  @@index([status], map: "idx_orders_status")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model payments {
+  id               BigInt         @id @default(autoincrement())
+  order_id         BigInt
+  method           String @db.VarChar(40)
+  amount           Decimal        @db.Decimal(15, 2)
+  status           String @db.VarChar(40) @default("UNPAID")
+  transaction_code String?        @db.VarChar(100)
+  paid_at          DateTime?      @db.Timestamptz(3)
+  orders           orders         @relation(fields: [order_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([order_id], map: "idx_payments_order_id")
+}
+
+model product_images {
+  id         BigInt   @id @default(autoincrement())
+  product_id BigInt
+  image_url  String @db.Text
+  is_primary Boolean  @default(false)
+  products   products @relation(fields: [product_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([product_id], map: "idx_product_images_product_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model product_variants {
+  id             BigInt        @id @default(autoincrement())
+  product_id     BigInt
+  variant_name   String        @db.VarChar(255)
+  price          Decimal       @db.Decimal(15, 2)
+  stock_quantity Int           @default(0)
+  cart_items     cart_items[]
+  order_items    order_items[]
+  products       products      @relation(fields: [product_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([product_id], map: "idx_product_variants_product_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model products {
+  id               BigInt             @id @default(autoincrement())
+  shop_id          BigInt
+  category_id      BigInt?
+  name             String             @db.VarChar(255)
+  description      String? @db.Text
+  price            Decimal            @db.Decimal(15, 2)
+  stock_quantity   Int                @default(0)
+  status           String @db.VarChar(40)     @default("ACTIVE")
+  created_at       DateTime           @default(now()) @db.Timestamptz(3)
+  updated_at       DateTime           @default(now()) @db.Timestamptz(3)
+  cart_items       cart_items[]
+  order_items      order_items[]
+  product_images   product_images[]
+  product_variants product_variants[]
+  categories       categories?        @relation(fields: [category_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  shops            shops              @relation(fields: [shop_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reviews          reviews[]
+  wishlist_items   wishlist_items[]
+
+  @@index([category_id], map: "idx_products_category_id")
+  @@index([shop_id], map: "idx_products_shop_id")
+}
+
+model recommendation_actions {
+  id                BigInt          @id @default(autoincrement())
+  recommendation_id BigInt
+  seller_id         String          @db.Uuid
+  decision          String @db.VarChar(40)
+  note              String? @db.Text
+  created_at        DateTime        @default(now()) @db.Timestamptz(3)
+  recommendations   recommendations @relation(fields: [recommendation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users             users           @relation(fields: [seller_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([recommendation_id], map: "idx_recommendation_actions_rec_id")
+}
+
+model recommendations {
+  id                     BigInt                     @id @default(autoincrement())
+  prediction_id          BigInt
+  action_type            String @db.VarChar(40)
+  title                  String                     @db.VarChar(255)
+  description            String? @db.Text
+  created_at             DateTime                   @default(now()) @db.Timestamptz(3)
+  recommendation_actions recommendation_actions[]
+  risk_predictions       risk_predictions           @relation(fields: [prediction_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([prediction_id], map: "idx_recommendations_prediction_id")
+}
+
+model returns {
+  id           BigInt        @id @default(autoincrement())
+  order_id     BigInt
+  reason       String @db.Text
+  status       String @db.VarChar(40) @default("REQUESTED")
+  requested_at DateTime      @default(now()) @db.Timestamptz(3)
+  processed_at DateTime?     @db.Timestamptz(3)
+  orders       orders        @relation(fields: [order_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([order_id], map: "idx_returns_order_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model reviews {
+  id         BigInt   @id @default(autoincrement())
+  order_id   BigInt
+  product_id BigInt
+  buyer_id   String   @db.Uuid
+  rating     Int
+  comment    String? @db.Text
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+  users      users    @relation(fields: [buyer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  orders     orders   @relation(fields: [order_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  products   products @relation(fields: [product_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([order_id, product_id, buyer_id])
+  @@index([buyer_id], map: "idx_reviews_buyer_id")
+  @@index([product_id], map: "idx_reviews_product_id")
+}
+
+model risk_explanations {
+  id               BigInt            @id @default(autoincrement())
+  prediction_id    BigInt
+  feature_name     String            @db.VarChar(100)
+  feature_value    Decimal?          @db.Decimal(15, 5)
+  impact_value     Decimal?          @db.Decimal(15, 5)
+  impact_direction String? @db.VarChar(40)
+  description      String? @db.Text
+  risk_predictions risk_predictions  @relation(fields: [prediction_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([prediction_id], map: "idx_risk_explanations_prediction_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model risk_predictions {
+  id                BigInt              @id @default(autoincrement())
+  buyer_id          String              @db.Uuid
+  order_id          BigInt?
+  model_id          BigInt
+  risk_probability  Decimal             @db.Decimal(8, 5)
+  risk_score        Decimal             @db.Decimal(5, 2)
+  risk_level        String @db.VarChar(40)
+  predicted_at      DateTime            @default(now()) @db.Timestamptz(3)
+  recommendations   recommendations[]
+  risk_explanations risk_explanations[]
+  users             users               @relation(fields: [buyer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ml_models         ml_models           @relation(fields: [model_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  orders            orders?             @relation(fields: [order_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([buyer_id, predicted_at(sort: Desc)], map: "idx_risk_predictions_buyer_time")
+  @@index([order_id], map: "idx_risk_predictions_order_id")
+}
+
+model roles {
+  id         BigInt       @id @default(autoincrement())
+  name       String       @unique @db.VarChar(50)
+  user_roles user_roles[]
+}
+
+model shipments {
+  id            BigInt          @id @default(autoincrement())
+  order_id      BigInt
+  carrier       String          @db.VarChar(100)
+  tracking_code String?         @db.VarChar(100)
+  status        String @db.VarChar(40) @default("PENDING")
+  shipped_at    DateTime?       @db.Timestamptz(3)
+  delivered_at  DateTime?       @db.Timestamptz(3)
+  orders        orders          @relation(fields: [order_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([order_id], map: "idx_shipments_order_id")
+}
+
+model shop_members {
+  shop_id    BigInt
+  user_id    String   @db.Uuid
+  role       String   @db.VarChar(50)
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+  shops      shops    @relation(fields: [shop_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users      users    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([shop_id, user_id])
+  @@index([user_id], map: "idx_shop_members_user_id")
+}
+
+model shops {
+  id           BigInt         @id @default(autoincrement())
+  owner_id     String         @db.Uuid
+  name         String         @db.VarChar(255)
+  description  String? @db.Text
+  logo_url     String? @db.Text
+  status       String @db.VarChar(40)    @default("ACTIVE")
+  created_at   DateTime       @default(now()) @db.Timestamptz(3)
+  updated_at   DateTime       @default(now()) @db.Timestamptz(3)
+  orders       orders[]
+  products     products[]
+  shop_members shop_members[]
+  users        users          @relation(fields: [owner_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([owner_id], map: "idx_shops_owner_id")
+}
+
+model user_roles {
+  user_id String @db.Uuid
+  role_id BigInt
+  roles   roles  @relation(fields: [role_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users   users  @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([user_id, role_id])
+}
+
+model users {
+  auth_version Int @default(0)
+  password_reset_tokens password_reset_tokens[]
+  id                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email                  String                   @unique @db.VarChar(255)
+  password_hash          String                   @db.VarChar(255)
+  token_version          Int                      @default(0)
+  full_name              String?                  @db.VarChar(255)
+  phone                  String?                  @db.VarChar(20)
+  avatar_url             String? @db.Text
+  status                 String @db.VarChar(40)              @default("ACTIVE")
+  created_at             DateTime                 @default(now()) @db.Timestamptz(3)
+  updated_at             DateTime                 @default(now()) @db.Timestamptz(3)
+  addresses              addresses[]
+  audit_logs             audit_logs[]
+  buyer_features         buyer_features[]
+  buyer_profiles         buyer_profiles?
+  carts                  carts?
+  notifications          notifications[]
+  order_status_history   order_status_history[]
+  orders                 orders[]
+  recommendation_actions recommendation_actions[]
+  reviews                reviews[]
+  risk_predictions       risk_predictions[]
+  shop_members           shop_members[]
+  shops                  shops[]
+  user_roles             user_roles[]
+  wishlists              wishlists[]
+  loyalty_member         loyalty_members?
+}
+
+model password_reset_tokens {
+  id String @id @db.Uuid
+  user_id String @db.Uuid
+  token_hash String @unique @db.VarChar(64)
+  expires_at DateTime @db.Timestamptz(3)
+  used_at DateTime? @db.Timestamptz(3)
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+  mail_payload String? @db.Text
+  mail_state String @default("PENDING") @db.VarChar(20)
+  mail_attempts Int @default(0)
+  mail_next_at DateTime @default(now()) @db.Timestamptz(3)
+  mail_lease_at DateTime? @db.Timestamptz(3)
+  users users @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@index([user_id, created_at])
+  @@index([mail_state, mail_next_at])
+}
+
+model loyalty_members {
+  user_id String @id @db.Uuid
+  balance Int @default(0)
+  qualifying_spend Decimal @default(0) @db.Decimal(15, 2)
+  tier_code String @default("BRONZE") @db.VarChar(30)
+  cycle_started_at DateTime @default(now()) @db.Timestamptz(3)
+  joined_at DateTime @default(now()) @db.Timestamptz(3)
+  users users @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  transactions loyalty_point_transactions[]
+  redemptions loyalty_redemptions[]
+  complaints loyalty_complaints[]
+  adjustments loyalty_adjustments[]
+}
+
+model loyalty_rule_versions {
+  id BigInt @id @default(autoincrement())
+  name String @db.VarChar(150)
+  status String @default("DRAFT") @db.VarChar(20)
+  config String @db.Text
+  effective_at DateTime? @unique @db.Timestamptz(3)
+  created_by String? @db.Uuid
+  published_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+  published_at DateTime? @db.Timestamptz(3)
+  transactions loyalty_point_transactions[]
+  @@index([status, effective_at])
+}
+
+model loyalty_point_transactions {
+  id BigInt @id @default(autoincrement())
+  member_id String @db.Uuid
+  kind String @db.VarChar(20)
+  points Int
+  qualifying_amount Decimal @default(0) @db.Decimal(15, 2)
+  source_key String @unique @db.VarChar(150)
+  order_id BigInt?
+  rule_version_id BigInt?
+  description String @db.VarChar(500)
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+  member loyalty_members @relation(fields: [member_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  rule loyalty_rule_versions? @relation(fields: [rule_version_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  lot loyalty_point_lots?
+  @@index([member_id, created_at(sort: Desc), id(sort: Desc)])
+  @@index([order_id])
+}
+
+model loyalty_point_lots {
+  id BigInt @id @default(autoincrement())
+  transaction_id BigInt @unique
+  member_id String @db.Uuid
+  remaining Int
+  expires_at DateTime @db.Timestamptz(3)
+  transaction loyalty_point_transactions @relation(fields: [transaction_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@index([member_id, expires_at])
+}
+
+model loyalty_rewards {
+  id BigInt @id @default(autoincrement())
+  name String @db.VarChar(150)
+  description String? @db.Text
+  points_cost Int
+  discount_value Decimal @db.Decimal(15, 2)
+  min_order_value Decimal @default(0) @db.Decimal(15, 2)
+  minimum_tier_spend Decimal @default(0) @db.Decimal(15, 2)
+  stock Int
+  voucher_days Int
+  active Boolean @default(true)
+  created_by String @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+  redemptions loyalty_redemptions[]
+}
+
+model loyalty_redemptions {
+  id BigInt @id @default(autoincrement())
+  member_id String @db.Uuid
+  reward_id BigInt
+  coupon_id BigInt @unique
+  coupon_code String @unique @db.VarChar(50)
+  points_spent Int
+  request_key String @db.Uuid
+  expires_at DateTime @db.Timestamptz(3)
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+  member loyalty_members @relation(fields: [member_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  reward loyalty_rewards @relation(fields: [reward_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@unique([member_id, request_key])
+  @@index([member_id, created_at(sort: Desc)])
+}
+
+model loyalty_complaints {
+  id BigInt @id @default(autoincrement())
+  member_id String @db.Uuid
+  order_id BigInt?
+  type String @db.VarChar(30)
+  message String @db.Text
+  status String @default("OPEN") @db.VarChar(20)
+  response String? @db.Text
+  handled_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+  updated_at DateTime @default(now()) @db.Timestamptz(3)
+  member loyalty_members @relation(fields: [member_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  adjustments loyalty_adjustments[]
+  @@index([member_id, created_at(sort: Desc)])
+}
+
+model loyalty_adjustments {
+  id BigInt @id @default(autoincrement())
+  request_key String? @db.Uuid
+  member_id String @db.Uuid
+  complaint_id BigInt?
+  points Int
+  reason String @db.Text
+  status String @default("PENDING") @db.VarChar(20)
+  requested_by String @db.Uuid
+  decided_by String? @db.Uuid
+  decision_note String? @db.Text
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+  decided_at DateTime? @db.Timestamptz(3)
+  member loyalty_members @relation(fields: [member_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  complaint loyalty_complaints? @relation(fields: [complaint_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@index([status, created_at])
+}
+
+model wishlist_items {
+  wishlist_id BigInt
+  product_id  BigInt
+  products    products  @relation(fields: [product_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  wishlists   wishlists @relation(fields: [wishlist_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([wishlist_id, product_id])
+}
+
+model wishlists {
+  id             BigInt           @id @default(autoincrement())
+  user_id        String           @unique(map: "uq_wishlists_user") @db.Uuid
+  created_at     DateTime         @default(now()) @db.Timestamptz(3)
+  wishlist_items wishlist_items[]
+  users          users            @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([user_id], map: "idx_wishlists_user_id")
+}
+
+// Primary/default partial unique indexes are managed by SQL migrations, not FK @unique.
+model payment_attempts {
+  id String @id @db.VarChar(32)
+  provider String @default("VNPAY") @db.VarChar(20)
+  payment_url String? @db.Text
+  order_id BigInt
+  amount Decimal @db.Decimal(15, 2)
+  status String @default("PENDING") @db.VarChar(20)
+  provider_transaction String? @unique @db.VarChar(100)
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+  expires_at DateTime @db.Timestamptz(3)
+  paid_at DateTime? @db.Timestamptz(3)
+  orders orders @relation(fields: [order_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@index([order_id, status])
+}
+
+model checkout_requests {
+  buyer_id String @db.Uuid
+  idempotency_key String @db.VarChar(64)
+  request_hash String @db.VarChar(64)
+  response String @db.Text
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+  @@id([buyer_id, idempotency_key])
+}
+model coupon_redemptions {
+  order_id BigInt @id
+  coupon_id BigInt
+  buyer_id String @db.Uuid
+  coupon_code String @db.VarChar(50)
+  discount_amount Decimal @db.Decimal(15, 2)
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+}
